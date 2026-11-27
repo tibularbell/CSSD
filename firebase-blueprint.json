@@ -1,0 +1,444 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated CSSD staff or administrator profile with strict PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "facilityId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "facilityId", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Explicit administrator record used for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "assignedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Operational thresholds, facility metadata, and autoclave machine list.",
+      "type": "object",
+      "properties": {
+        "facilityName": { "type": "string", "maxLength": 160 },
+        "departmentName": { "type": "string", "maxLength": 160 },
+        "networkName": { "type": "string", "maxLength": 200 },
+        "provinceLabel": { "type": "string", "maxLength": 100 },
+        "directorName": { "type": "string", "maxLength": 160 },
+        "headNurseName": { "type": "string", "maxLength": 160 },
+        "defaultLoanDays": { "type": "number" },
+        "lowStockCriticalPercent": { "type": "number" },
+        "sterileExpiryInstrumentDays": { "type": "number" },
+        "sterileExpiryLinenDays": { "type": "number" },
+        "sterileExpiryConsumableDays": { "type": "number" },
+        "autoclaveMachines": { "type": "array" },
+        "safetyBufferPercent": { "type": "number" },
+        "autoBackupReminderDays": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "facilityName",
+        "departmentName",
+        "networkName",
+        "provinceLabel",
+        "directorName",
+        "headNurseName",
+        "defaultLoanDays",
+        "lowStockCriticalPercent",
+        "sterileExpiryInstrumentDays",
+        "sterileExpiryLinenDays",
+        "sterileExpiryConsumableDays",
+        "autoclaveMachines",
+        "safetyBufferPercent",
+        "autoBackupReminderDays",
+        "updatedBy",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Sterile equipment catalog item with stock counts and depreciation attributes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNo": { "type": "number" },
+        "name": { "type": "string", "maxLength": 200 },
+        "subOptions": { "type": "array" },
+        "category": { "type": "string", "enum": ["set", "instrument", "consumable", "linen"] },
+        "unit": { "type": "string", "maxLength": 40 },
+        "isReusable": { "type": "boolean" },
+        "availableStock": { "type": "number" },
+        "inUseStock": { "type": "number" },
+        "sterilizingStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "usefulLifeYears": { "type": "number" },
+        "maxCycles": { "type": "number" },
+        "cyclesUsed": { "type": "number" },
+        "purchaseYear": { "type": "number" },
+        "conditionGrade": { "type": "string", "enum": ["A", "B", "C", "D"] },
+        "lastAutoclaveLot": { "type": "string", "maxLength": 80 },
+        "sterileExpiryDays": { "type": "number" },
+        "lastInspectedAt": { "type": "string", "maxLength": 40 },
+        "inspectionNote": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "orderNo",
+        "name",
+        "category",
+        "unit",
+        "isReusable",
+        "availableStock",
+        "inUseStock",
+        "sterilizingStock",
+        "minStock",
+        "unitCost",
+        "usefulLifeYears",
+        "maxCycles",
+        "cyclesUsed",
+        "purchaseYear",
+        "conditionGrade",
+        "lastAutoclaveLot",
+        "sterileExpiryDays",
+        "lastInspectedAt",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceUnit": {
+      "title": "ServiceUnit",
+      "description": "Hospital department or Sub-district Health Promoting Hospital (CUP Don Phut).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 24 },
+        "type": { "type": "string", "enum": ["รพ.สต.", "แผนกภายใน รพ.ดอนพุด"] },
+        "contactPerson": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "code",
+        "type",
+        "contactPerson",
+        "phone",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExchangeSlip": {
+      "title": "ExchangeSlip",
+      "description": "Receive/Exchange slip for sterile equipment between CSSD and CUP units.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slipNo": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "maxLength": 20 },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["exchange", "borrow", "sterilize_return"] },
+        "items": { "type": "array" },
+        "senderName": { "type": "string", "maxLength": 160 },
+        "receiverName": { "type": "string", "maxLength": 160 },
+        "lotCode": { "type": "string", "maxLength": 64 },
+        "slipCreatedAt": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "slipNo",
+        "date",
+        "unitId",
+        "unitName",
+        "type",
+        "items",
+        "senderName",
+        "receiverName",
+        "lotCode",
+        "slipCreatedAt",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Real-time borrow/return and autoclave sterilization tracking record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slipNo": { "type": "string", "maxLength": 64 },
+        "unitId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitName": { "type": "string", "maxLength": 160 },
+        "itemId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "maxLength": 200 },
+        "selectedOption": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "borrowedAt": { "type": "string", "maxLength": 64 },
+        "dueAt": { "type": "string", "maxLength": 64 },
+        "returnedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["in_use", "returned_dirty", "sterilizing", "completed"] },
+        "borrowerName": { "type": "string", "maxLength": 160 },
+        "cssdStaffName": { "type": "string", "maxLength": 160 },
+        "autoclaveMachine": { "type": "string", "maxLength": 120 },
+        "autoclaveLot": { "type": "string", "maxLength": 80 },
+        "chemicalIndicator": { "type": "string", "enum": ["pending", "passed", "failed"] },
+        "biologicalIndicator": { "type": "string", "enum": ["pending", "passed", "failed"] },
+        "sterileExpiryDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "slipNo",
+        "unitId",
+        "unitName",
+        "itemId",
+        "itemName",
+        "quantity",
+        "borrowedAt",
+        "dueAt",
+        "status",
+        "borrowerName",
+        "cssdStaffName",
+        "chemicalIndicator",
+        "biologicalIndicator",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TraceabilityEvent": {
+      "title": "TraceabilityEvent",
+      "description": "Immutable sterile lot traceability event log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "lotCode": { "type": "string", "maxLength": 80 },
+        "eventType": { "type": "string", "enum": ["exchange", "autoclave_start", "autoclave_pass", "stock_adjust", "depreciation_inspect"] },
+        "unitName": { "type": "string", "maxLength": 160 },
+        "itemName": { "type": "string", "maxLength": 300 },
+        "quantity": { "type": "number" },
+        "actorName": { "type": "string", "maxLength": 160 },
+        "indicatorSummary": { "type": "string", "maxLength": 200 },
+        "detail": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "lotCode",
+        "eventType",
+        "unitName",
+        "itemName",
+        "quantity",
+        "actorName",
+        "indicatorSummary",
+        "detail",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserActivityLogEntry": {
+      "title": "UserActivityLogEntry",
+      "description": "Immutable staff activity audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "module": { "type": "string", "enum": ["borrow_return", "stock_adjust", "exchange", "depreciation", "system_admin"] },
+        "actionLabel": { "type": "string", "maxLength": 200 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "staffRole": { "type": "string", "maxLength": 160 },
+        "targetUnit": { "type": "string", "maxLength": 160 },
+        "itemName": { "type": "string", "maxLength": 300 },
+        "quantityDelta": { "type": "string", "maxLength": 160 },
+        "referenceCode": { "type": "string", "maxLength": 120 },
+        "detail": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "module",
+        "actionLabel",
+        "staffName",
+        "staffRole",
+        "targetUnit",
+        "itemName",
+        "quantityDelta",
+        "referenceCode",
+        "detail",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlyMetric": {
+      "title": "MonthlyMetric",
+      "description": "Monthly operational summary for CSSD dashboard and executive PDF reports.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "monthLabel": { "type": "string", "maxLength": 40 },
+        "exchangesCount": { "type": "number" },
+        "itemsProcessed": { "type": "number" },
+        "autoclaveCycles": { "type": "number" },
+        "depreciationLossValue": { "type": "number" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "monthKey",
+        "monthLabel",
+        "exchangesCount",
+        "itemsProcessed",
+        "autoclaveCycles",
+        "depreciationLossValue",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminDelegation": {
+      "title": "AdminDelegation",
+      "description": "Delegated CSSD system administration role and permission record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "position": { "type": "string", "maxLength": 200 },
+        "roleType": { "type": "string", "enum": ["primary_admin", "deputy_admin", "stock_supervisor", "autoclave_lead", "unit_coordinator"] },
+        "scope": { "type": "string", "maxLength": 500 },
+        "permissions": { "type": "array" },
+        "delegatedBy": { "type": "string", "maxLength": 160 },
+        "effectiveFrom": { "type": "string", "maxLength": 20 },
+        "effectiveTo": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorizedEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "staffName",
+        "position",
+        "roleType",
+        "scope",
+        "permissions",
+        "delegatedBy",
+        "effectiveFrom",
+        "effectiveTo",
+        "status",
+        "ownerUid",
+        "authorizedEmails",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile documents with owner/admin isolation."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Verified administrator role membership documents."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Facility settings, autoclave machines, and operational parameters."
+    },
+    "/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "60-item CSSD sterile equipment inventory catalog."
+    },
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/ServiceUnit" },
+      "description": "CUP Don Phut service units and hospital departments."
+    },
+    "/slips/{slipId}": {
+      "schema": { "$ref": "#/entities/ExchangeSlip" },
+      "description": "Sterile equipment receive and exchange slips."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Real-time borrow, return, and sterilization tracking records."
+    },
+    "/traceability/{eventId}": {
+      "schema": { "$ref": "#/entities/TraceabilityEvent" },
+      "description": "Immutable sterile lot traceability events."
+    },
+    "/userActivityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserActivityLogEntry" },
+      "description": "Immutable staff activity audit log."
+    },
+    "/monthlyHistory/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthlyMetric" },
+      "description": "Monthly operational metrics for executive reporting."
+    },
+    "/adminDelegations/{delegationId}": {
+      "schema": { "$ref": "#/entities/AdminDelegation" },
+      "description": "Delegated CSSD administrator role assignments."
+    }
+  }
+}

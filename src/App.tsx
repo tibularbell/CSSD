@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { Sidebar, type UserRole, type WorkspaceTab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { DashboardView } from './components/DashboardView';
@@ -12,18 +13,24 @@ import { QrLabelPrintModal } from './components/QrLabelPrintModal';
 import { BackupAndManualView } from './components/BackupAndManualView';
 import { SystemAdminView } from './components/SystemAdminView';
 import { InstallKitView } from './components/InstallKitView';
+import { FirebaseAuthGate } from './components/FirebaseAuthGate';
+import { auth } from './firebase/firebaseClient';
 import {
-  adjustInventoryItem,
-  createInventoryItem,
-  fetchCssdState,
-  inspectDepreciationItem,
-  submitExchangeSlip,
-  subscribeCssdStream,
-  transitionLoanStatus,
-} from './services/cssdApi';
+  adjustInventoryItemFs,
+  createInventoryItemFs,
+  ensureUserProfileAndSeedIfNeeded,
+  inspectDepreciationItemFs,
+  submitExchangeSlipFs,
+  subscribeCssdFirestoreState,
+  transitionLoanStatusFs,
+} from './firebase/cssdFirestore';
 import type { CssdState, ExchangeSlip, InventoryItem } from './types/cssd';
 
 export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [state, setState] = useState<CssdState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,31 +50,77 @@ export default function App() {
   const [qrPrintItems, setQrPrintItems] = useState<InventoryItem[]>([]);
 
   useEffect(() => {
-    let active = true;
-    fetchCssdState()
-      .then((initial) => {
-        if (!active) return;
-        setState(initial);
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        setState(null);
+        setIsAdmin(false);
         setLoading(false);
+      } else {
+        setLoading(true);
+        setError(null);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    let active = true;
+    let unsubSnapshots: (() => void) | null = null;
+
+    ensureUserProfileAndSeedIfNeeded(user)
+      .then((res) => {
+        if (!active) return;
+        setIsAdmin(res.isAdmin);
+        unsubSnapshots = subscribeCssdFirestoreState(
+          user,
+          (nextState) => {
+            if (!active) return;
+            setState(nextState);
+            setLoading(false);
+          },
+          (err) => {
+            if (!active) return;
+            setError(err.message);
+            setLoading(false);
+          }
+        );
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลระบบได้');
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase Firestore ได้'
+        );
         setLoading(false);
       });
 
-    const unsubscribe = subscribeCssdStream((nextState) => {
-      if (active) {
-        setState(nextState);
-        setLoading(false);
-      }
-    });
-
     return () => {
       active = false;
-      unsubscribe();
+      if (unsubSnapshots) unsubSnapshots();
     };
-  }, []);
+  }, [authReady, user]);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-lg p-6 space-y-3">
+          <div className="h-5 w-48 bg-slate-200 rounded" />
+          <div className="h-4 w-full bg-slate-100 rounded" />
+          <div className="text-xs text-slate-500 pt-1">
+            กำลังตรวจสอบสิทธิ์การเข้าใช้งาน Firebase...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <FirebaseAuthGate />;
+  }
 
   if (loading && !state) {
     return (
@@ -77,7 +130,7 @@ export default function App() {
           <div className="h-4 w-full bg-slate-100 rounded" />
           <div className="h-4 w-3/4 bg-slate-100 rounded" />
           <div className="text-xs text-slate-500 pt-1">
-            กำลังเชื่อมต่อฐานข้อมูลหน่วยจ่ายกลาง รพ.ดอนพุด...
+            กำลังเชื่อมต่อฐานข้อมูล Firebase Firestore หน่วยจ่ายกลาง รพ.ดอนพุด...
           </div>
         </div>
       </div>
@@ -88,15 +141,26 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white border border-red-200 rounded-lg p-6 space-y-3">
-          <h1 className="text-base font-semibold text-red-800">ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์คลังจ่ายกลางได้</h1>
-          <p className="text-sm text-slate-600">{error || 'ไม่พบข้อมูล'}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md"
-          >
-            ลองใหม่อีกครั้ง
-          </button>
+          <h1 className="text-base font-semibold text-red-800">
+            ไม่สามารถเชื่อมต่อฐานข้อมูล Firebase CSSD ได้
+          </h1>
+          <p className="text-sm text-slate-600 break-words">{error || 'ไม่พบข้อมูล'}</p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md"
+            >
+              ลองใหม่อีกครั้ง
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut(auth)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md"
+            >
+              ออกจากระบบ
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -106,7 +170,7 @@ export default function App() {
   const activeLoanCount = state.loans.filter((l) => l.status !== 'completed').length;
 
   const handleReplenish = async (item: InventoryItem, qty: number) => {
-    const res = await adjustInventoryItem(item.id, {
+    await adjustInventoryItemFs(user, state, item.id, {
       availableDelta: qty,
       note: `เติมสต็อกปราศจากเชื้อด่วนจากหน้าภาพรวม (+${qty} ${item.unit})`,
       actorName: userRole === 'executive' ? 'พว.อรทัย ศรีสวัสดิ์' : 'นายสมชาย ใจดี',
@@ -115,7 +179,6 @@ export default function App() {
           ? 'หัวหน้าหน่วยจ่ายกลาง รพ.ดอนพุด'
           : 'เจ้าหน้าที่จ่ายกลาง รพ.ดอนพุด',
     });
-    setState(res.state);
   };
 
   const hasPrintableModalOpen =
@@ -132,6 +195,10 @@ export default function App() {
         onChangeRole={setUserRole}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        userEmail={user.email}
+        userDisplayName={user.displayName}
+        isAdmin={isAdmin}
+        onSignOut={() => void signOut(auth)}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -162,9 +229,7 @@ export default function App() {
               state={state}
               initialUnitId={initialUnitParam}
               onSubmitExchange={async (payload) => {
-                const res = await submitExchangeSlip(payload);
-                setState(res.state);
-                return res.slip;
+                return submitExchangeSlipFs(user, state, payload);
               }}
               onPrintSlip={setPrintingSlip}
             />
@@ -174,12 +239,10 @@ export default function App() {
             <InventoryView
               state={state}
               onAdjustItem={async (itemId, payload) => {
-                const res = await adjustInventoryItem(itemId, payload);
-                setState(res.state);
+                await adjustInventoryItemFs(user, state, itemId, payload);
               }}
               onCreateItem={async (payload) => {
-                const res = await createInventoryItem(payload);
-                setState(res.state);
+                await createInventoryItemFs(user, state, payload);
               }}
               onPrintQr={(items) => setQrPrintItems(items)}
             />
@@ -189,8 +252,7 @@ export default function App() {
             <BorrowReturnView
               state={state}
               onTransitionLoan={async (loanId, payload) => {
-                const res = await transitionLoanStatus(loanId, payload);
-                setState(res.state);
+                await transitionLoanStatusFs(user, state, loanId, payload);
               }}
             />
           )}
@@ -199,25 +261,14 @@ export default function App() {
             <TraceabilityDepreciationView
               state={state}
               onInspectDepreciation={async (itemId, payload) => {
-                const res = await inspectDepreciationItem(itemId, payload);
-                setState(res.state);
+                await inspectDepreciationItemFs(user, state, itemId, payload);
               }}
             />
           )}
 
-          {activeTab === 'backup_manual' && (
-            <BackupAndManualView
-              state={state}
-              onStateUpdated={(nextState) => setState(nextState)}
-            />
-          )}
+          {activeTab === 'backup_manual' && <BackupAndManualView state={state} />}
 
-          {activeTab === 'system_admin' && (
-            <SystemAdminView
-              state={state}
-              onStateUpdated={(nextState) => setState(nextState)}
-            />
-          )}
+          {activeTab === 'system_admin' && <SystemAdminView state={state} />}
 
           {activeTab === 'install_kit' && <InstallKitView state={state} />}
         </main>

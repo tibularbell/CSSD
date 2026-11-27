@@ -12,17 +12,26 @@ import {
 } from 'lucide-react';
 import type { CssdState } from '../types/cssd';
 import { CSSD_STAFF_OPERATORS } from '../data/seedCatalog';
+import { auth } from '../firebase/firebaseClient';
 import {
-  fetchJsonBackup,
-  resetSeedState,
-  restoreJsonBackup,
-  type BackupEnvelope,
-} from '../services/cssdApi';
+  buildJsonBackupEnvelope,
+  resetSeedStateFs,
+  restoreJsonBackupFs,
+} from '../firebase/cssdFirestore';
 import { formatThaiDateTime } from '../utils/depreciation';
+
+interface BackupEnvelope {
+  schemaVersion?: string;
+  system?: string;
+  facility?: string;
+  exportedAt?: string;
+  recordCounts?: Record<string, number>;
+  data?: CssdState;
+}
 
 interface BackupAndManualViewProps {
   state: CssdState;
-  onStateUpdated: (nextState: CssdState) => void;
+  onStateUpdated?: (nextState: CssdState) => void;
 }
 
 interface ParsedBackupPreview {
@@ -165,7 +174,7 @@ export function BackupAndManualView({
     setExporting(true);
     setFeedback(null);
     try {
-      const backupObj = await fetchJsonBackup();
+      const backupObj = buildJsonBackupEnvelope(state);
       const jsonStr = JSON.stringify(backupObj, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -236,18 +245,22 @@ export function BackupAndManualView({
 
   const handleConfirmRestore = async () => {
     if (!preview) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({ type: 'error', message: 'กรุณาเข้าสู่ระบบด้วย Google Account ก่อนกู้คืนข้อมูล' });
+      return;
+    }
     setRestoring(true);
     setFeedback(null);
     try {
-      const res = await restoreJsonBackup(preview.rawObject, operatorName);
-      onStateUpdated(res.state);
+      await restoreJsonBackupFs(currentUser, state, preview.rawObject, operatorName);
       setPreview(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
       setFeedback({
         type: 'success',
-        message: `กู้คืนข้อมูลจากไฟล์ ${preview.fileName} เรียบร้อยแล้ว (${res.state.inventory.length} รายการอุปกรณ์)`,
+        message: `กู้คืนข้อมูลจากไฟล์ ${preview.fileName} เข้าสู่ Firebase Firestore เรียบร้อยแล้ว (${preview.inventoryCount} รายการอุปกรณ์)`,
       });
     } catch (err) {
       setFeedback({
@@ -260,16 +273,20 @@ export function BackupAndManualView({
   };
 
   const handleResetSeed = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({ type: 'error', message: 'กรุณาเข้าสู่ระบบด้วย Google Account ก่อนรีเซ็ตข้อมูล' });
+      return;
+    }
     setResetting(true);
     setFeedback(null);
     try {
-      const res = await resetSeedState(operatorName);
-      onStateUpdated(res.state);
+      await resetSeedStateFs(currentUser, operatorName);
       setConfirmReset(false);
       setPreview(null);
       setFeedback({
         type: 'success',
-        message: 'รีเซ็ตข้อมูลกลับสู่ชุดข้อมูลมาตรฐาน 60 รายการ รพ.ดอนพุด เรียบร้อยแล้ว',
+        message: 'รีเซ็ตข้อมูลกลับสู่ชุดข้อมูลมาตรฐาน 60 รายการ รพ.ดอนพุด ใน Firebase Firestore เรียบร้อยแล้ว',
       });
     } catch (err) {
       setFeedback({

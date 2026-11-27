@@ -23,6 +23,7 @@ import {
   buildInstallReadmeMd,
   buildLinuxInstallSh,
   buildSystemdService,
+  buildVercelGuide,
   buildWindowsInstallBat,
   buildWindowsStartBat,
 } from '../utils/installKitTemplates';
@@ -32,7 +33,7 @@ interface InstallKitViewProps {
 }
 
 type DeployTargetMode = 'lan' | 'docker' | 'cloud';
-type ScriptTab = 'windows' | 'linux' | 'docker' | 'readme';
+type ScriptTab = 'windows' | 'linux' | 'docker' | 'vercel' | 'readme';
 
 export function InstallKitView({ state }: InstallKitViewProps) {
   const originUrl =
@@ -57,7 +58,7 @@ export function InstallKitView({ state }: InstallKitViewProps) {
     setDeployMode(mode);
     if (mode === 'cloud') {
       setServerUrl(originUrl);
-      setScriptTab('readme');
+      setScriptTab('vercel');
     } else if (mode === 'docker') {
       setServerUrl(`http://192.168.1.100:${port}`);
       setScriptTab('docker');
@@ -81,6 +82,9 @@ export function InstallKitView({ state }: InstallKitViewProps) {
     }
     if (scriptTab === 'docker') {
       return `=== docker-compose.yml ===\n${buildDockerCompose(config)}\n=== Dockerfile ===\n${buildDockerfile(config)}`;
+    }
+    if (scriptTab === 'vercel') {
+      return buildVercelGuide(config);
     }
     return buildInstallReadmeMd(config);
   }, [scriptTab, config]);
@@ -386,6 +390,7 @@ export function InstallKitView({ state }: InstallKitViewProps) {
                     ['windows', 'Windows (.bat)'],
                     ['linux', 'Linux (.sh)'],
                     ['docker', 'Docker'],
+                    ['vercel', 'Vercel'],
                     ['readme', 'คู่มือติดตั้ง'],
                   ] as [ScriptTab, string][]
                 ).map(([key, label]) => (

@@ -172,6 +172,28 @@ export function buildDockerCompose(cfg: InstallKitConfig): string {
 `;
 }
 
+export function buildVercelGuide(cfg: InstallKitConfig): string {
+  return `# การเผยแพร่ใช้งานผ่าน Vercel (${cfg.departmentName} ${cfg.facilityName})
+ชุดไฟล์นี้เตรียม \`vercel.json\` และ Serverless API (\`api/index.ts\`) ไว้ให้พร้อมแล้ว
+
+## วิธีที่ 1: เผยแพร่ผ่าน Vercel CLI (เร็วที่สุด)
+1. แตกไฟล์ชุดติดตั้ง .zip ลงในเครื่อง
+2. เปิด Terminal / PowerShell ในโฟลเดอร์ \`cssd-donphut-install-kit\`
+3. รันคำสั่ง:
+   npx vercel login
+   npx vercel --prod
+
+## วิธีที่ 2: เผยแพร่ผ่าน GitHub + Vercel Dashboard
+1. อัปโหลดโค้ดขึ้น GitHub Repository ของหน่วยงาน
+2. เข้าเว็บไซต์ https://vercel.com -> Add New Project -> เลือก Repository
+3. Vercel จะอ่านค่าจาก \`vercel.json\` (Vite + Express API) อัตโนมัติ กด Deploy ได้ทันที
+
+## หมายเหตุด้านการจัดเก็บข้อมูลบน Vercel
+- บน Vercel Serverless จะเก็บข้อมูลชั่วคราวใน \`/tmp\` ซึ่งอาจรีเซ็ตเมื่อมีการ Cold Start หรือ Deploy ใหม่
+- แนะนำให้สำรองข้อมูลผ่านเมนู **สำรองข้อมูลและคู่มือ (.json)** อย่างสม่ำเสมอ หรือติดตั้งบนเครื่องแม่ข่ายโรงพยาบาล (Windows/Linux/Docker) หากต้องการฐานข้อมูลถาวรในวง LAN
+`;
+}
+
 export function buildInstallReadmeMd(cfg: InstallKitConfig): string {
   const unitLines = cfg.units
     .map(
@@ -227,7 +249,12 @@ docker compose up -d --build
 
 ---
 
-## 5. ลิงก์เข้าใช้งานแยกตามสถานพยาบาลและแผนกในเครือข่าย คปสอ.
+## 5. การเผยแพร่ผ่าน Vercel (Cloud)
+ไฟล์ \`vercel.json\` และ \`api/index.ts\` ถูกเตรียมไว้แล้วในชุดนี้ สามารถรัน \`npx vercel --prod\` หรือเชื่อม GitHub กับ Vercel ได้ทันที (หมายเหตุ: บน Vercel Serverless ข้อมูลใน \`/tmp\` เป็นข้อมูลชั่วคราว ควรสำรองไฟล์ \`.json\` สม่ำเสมอ)
+
+---
+
+## 6. ลิงก์เข้าใช้งานแยกตามสถานพยาบาลและแผนกในเครือข่าย คปสอ.
 เมื่อเปิดลิงก์เฉพาะหน่วยงาน ระบบจะเปิดหน้าบันทึกใบรับ-ส่งแลกเปลี่ยนและเลือกหน่วยงานให้อัตโนมัติ
 
 | ลำดับ | รหัส | ชื่อหน่วยงาน | ประเภท | ผู้ประสานงาน | ลิงก์เข้าใช้งานตรง |

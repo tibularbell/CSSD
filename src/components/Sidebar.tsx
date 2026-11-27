@@ -8,6 +8,7 @@ import {
   Database,
   UserCog,
   HardDriveDownload,
+  LogOut,
   X,
 } from 'lucide-react';
 
@@ -32,6 +33,10 @@ interface SidebarProps {
   onChangeRole: (role: UserRole) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  userEmail?: string | null;
+  userDisplayName?: string | null;
+  isAdmin?: boolean;
+  onSignOut?: () => void;
 }
 
 const NAV_ITEMS: { id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -54,6 +59,10 @@ export function Sidebar({
   onChangeRole,
   mobileOpen,
   onCloseMobile,
+  userEmail,
+  userDisplayName,
+  isAdmin,
+  onSignOut,
 }: SidebarProps) {
   const content = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200">
@@ -149,6 +158,31 @@ export function Sidebar({
             ผู้บริหาร
           </button>
         </div>
+
+        {userEmail && (
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-800 truncate">
+                {userDisplayName || userEmail}
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {isAdmin ? 'ผู้ดูแลระบบ Firebase' : 'เจ้าหน้าที่ระบบ'} · {userEmail}
+              </div>
+            </div>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                title="ออกจากระบบ"
+                aria-label="ออกจากระบบ"
+                className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="text-xs text-slate-500 leading-relaxed">
           โรงพยาบาลดอนพุด จ.สระบุรี · เครือข่ายบริการ คปสอ.ดอนพุด 10 หน่วยงาน
         </div>

@@ -23,19 +23,20 @@ import type {
   SystemSettings,
 } from '../types/cssd';
 import { CSSD_STAFF_OPERATORS, DEFAULT_SYSTEM_SETTINGS } from '../data/seedCatalog';
+import { auth } from '../firebase/firebaseClient';
 import {
-  createAdminDelegation,
-  createServiceUnit,
-  deleteAdminDelegation,
-  updateAdminDelegation,
-  updateServiceUnit,
-  updateSystemSettings,
-} from '../services/cssdApi';
+  createAdminDelegationFs,
+  createServiceUnitFs,
+  deleteAdminDelegationFs,
+  updateAdminDelegationFs,
+  updateServiceUnitFs,
+  updateSystemSettingsFs,
+} from '../firebase/cssdFirestore';
 import { formatThaiDateTime } from '../utils/depreciation';
 
 interface SystemAdminViewProps {
   state: CssdState;
-  onStateUpdated: (nextState: CssdState) => void;
+  onStateUpdated?: (nextState: CssdState) => void;
 }
 
 const ROLE_LABELS: Record<AdminRoleType, string> = {
@@ -57,7 +58,7 @@ const PERMISSION_OPTIONS: { key: string; label: string }[] = [
 
 const PERMISSION_LABEL_MAP = new Map(PERMISSION_OPTIONS.map((p) => [p.key, p.label]));
 
-export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps) {
+export function SystemAdminView({ state }: SystemAdminViewProps) {
   const [subTab, setSubTab] = useState<'delegation' | 'settings' | 'units'>('delegation');
   const [actorName, setActorName] = useState<string>(CSSD_STAFF_OPERATORS[2].name);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -139,6 +140,11 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
 
   const handleSaveDelegation = async (e: React.FormEvent) => {
     e.preventDefault();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({ type: 'error', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูล' });
+      return;
+    }
     if (!delStaffName.trim()) {
       setFeedback({ type: 'error', message: 'กรุณาระบุชื่อเจ้าหน้าที่ผู้รับมอบหมาย' });
       return;
@@ -158,10 +164,11 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
         note: delNote.trim(),
         actorName,
       };
-      const res = editingDelegation
-        ? await updateAdminDelegation(editingDelegation.id, payload)
-        : await createAdminDelegation(payload);
-      onStateUpdated(res.state);
+      if (editingDelegation) {
+        await updateAdminDelegationFs(currentUser, state, editingDelegation.id, payload);
+      } else {
+        await createAdminDelegationFs(currentUser, state, payload);
+      }
       setShowDelegationModal(false);
       setFeedback({
         type: 'success',
@@ -180,14 +187,15 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
   };
 
   const handleToggleDelegationStatus = async (rec: AdminDelegationRecord) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     setFeedback(null);
     try {
       const nextStatus = rec.status === 'active' ? 'paused' : 'active';
-      const res = await updateAdminDelegation(rec.id, {
+      await updateAdminDelegationFs(currentUser, state, rec.id, {
         status: nextStatus,
         actorName,
       });
-      onStateUpdated(res.state);
       setFeedback({
         type: 'success',
         message:
@@ -204,10 +212,11 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
   };
 
   const handleDeleteDelegation = async (id: string) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     setFeedback(null);
     try {
-      const res = await deleteAdminDelegation(id, actorName);
-      onStateUpdated(res.state);
+      await deleteAdminDelegationFs(currentUser, state, id, actorName);
       setConfirmDeleteId(null);
       setFeedback({
         type: 'success',
@@ -251,17 +260,21 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({ type: 'error', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกการตั้งค่า' });
+      return;
+    }
     setSavingSettings(true);
     setFeedback(null);
     try {
-      const res = await updateSystemSettings({
+      await updateSystemSettingsFs(currentUser, state, {
         ...settingsForm,
         actorName,
       });
-      onStateUpdated(res.state);
       setFeedback({
         type: 'success',
-        message: 'บันทึกข้อมูลการตั้งค่าระบบเรียบร้อยแล้ว และมีผลใช้งานทันที',
+        message: 'บันทึกข้อมูลการตั้งค่าระบบลง Firebase Firestore เรียบร้อยแล้ว และมีผลใช้งานทันที',
       });
     } catch (err) {
       setFeedback({
@@ -299,6 +312,11 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
 
   const handleSaveUnit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({ type: 'error', message: 'กรุณาเข้าสู่ระบบก่อนบันทึกข้อมูลหน่วยงาน' });
+      return;
+    }
     if (!unitForm.name.trim() || !unitForm.code.trim()) {
       setFeedback({ type: 'error', message: 'กรุณาระบุชื่อหน่วยงานและรหัสหน่วยงาน' });
       return;
@@ -306,10 +324,17 @@ export function SystemAdminView({ state, onStateUpdated }: SystemAdminViewProps)
     setSavingUnit(true);
     setFeedback(null);
     try {
-      const res = editingUnit
-        ? await updateServiceUnit(editingUnit.id, { ...unitForm, actorName })
-        : await createServiceUnit({ ...unitForm, actorName });
-      onStateUpdated(res.state);
+      if (editingUnit) {
+        await updateServiceUnitFs(currentUser, state, editingUnit.id, {
+          ...unitForm,
+          actorName,
+        });
+      } else {
+        await createServiceUnitFs(currentUser, {
+          ...unitForm,
+          actorName,
+        });
+      }
       setEditingUnit(null);
       setShowNewUnitModal(false);
       setFeedback({

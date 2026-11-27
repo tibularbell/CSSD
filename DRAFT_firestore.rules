@@ -1,0 +1,586 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'tibularbell@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasValidAuthEmails(data) {
+      return data.authorizedEmails is list &&
+        data.authorizedEmails.size() >= 1 &&
+        data.authorizedEmails.size() <= 20 &&
+        data.authorizedEmails[0] is string &&
+        data.authorizedEmails[0].size() <= 200;
+    }
+
+    function isAuthorizedRecord(data) {
+      return isVerified() && (
+        isBootstrapAdmin() ||
+        data.ownerUid == request.auth.uid ||
+        (request.auth.token.email is string && request.auth.token.email in data.authorizedEmails)
+      );
+    }
+
+    function isValidCreateOwnership(data) {
+      return isValidId(data.ownerUid) &&
+        data.ownerUid == request.auth.uid &&
+        hasValidAuthEmails(data) &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUpdateOwnership(data) {
+      return isValidId(data.ownerUid) &&
+        data.ownerUid == existing().ownerUid &&
+        hasValidAuthEmails(data) &&
+        data.createdAt == existing().createdAt &&
+        data.updatedAt == request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'facilityId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'facilityId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['admin', 'staff'] &&
+        isValidId(data.facilityId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'assignedBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'facilityName', 'departmentName', 'networkName', 'provinceLabel',
+          'directorName', 'headNurseName', 'defaultLoanDays', 'lowStockCriticalPercent',
+          'sterileExpiryInstrumentDays', 'sterileExpiryLinenDays', 'sterileExpiryConsumableDays',
+          'autoclaveMachines', 'safetyBufferPercent', 'autoBackupReminderDays',
+          'updatedBy', 'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'facilityName', 'departmentName', 'networkName', 'provinceLabel',
+          'directorName', 'headNurseName', 'defaultLoanDays', 'lowStockCriticalPercent',
+          'sterileExpiryInstrumentDays', 'sterileExpiryLinenDays', 'sterileExpiryConsumableDays',
+          'autoclaveMachines', 'safetyBufferPercent', 'autoBackupReminderDays',
+          'updatedBy', 'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 160 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 160 &&
+        data.networkName is string && data.networkName.size() >= 1 && data.networkName.size() <= 200 &&
+        data.provinceLabel is string && data.provinceLabel.size() >= 1 && data.provinceLabel.size() <= 100 &&
+        data.directorName is string && data.directorName.size() >= 1 && data.directorName.size() <= 160 &&
+        data.headNurseName is string && data.headNurseName.size() >= 1 && data.headNurseName.size() <= 160 &&
+        data.defaultLoanDays is number && data.defaultLoanDays >= 1 && data.defaultLoanDays <= 60 &&
+        data.lowStockCriticalPercent is number && data.lowStockCriticalPercent >= 10 && data.lowStockCriticalPercent <= 95 &&
+        data.sterileExpiryInstrumentDays is number && data.sterileExpiryInstrumentDays >= 1 && data.sterileExpiryInstrumentDays <= 365 &&
+        data.sterileExpiryLinenDays is number && data.sterileExpiryLinenDays >= 1 && data.sterileExpiryLinenDays <= 180 &&
+        data.sterileExpiryConsumableDays is number && data.sterileExpiryConsumableDays >= 1 && data.sterileExpiryConsumableDays <= 365 &&
+        data.autoclaveMachines is list && data.autoclaveMachines.size() >= 1 && data.autoclaveMachines.size() <= 15 && data.autoclaveMachines[0] is string &&
+        data.safetyBufferPercent is number && data.safetyBufferPercent >= 5 && data.safetyBufferPercent <= 100 &&
+        data.autoBackupReminderDays is number && data.autoBackupReminderDays >= 1 && data.autoBackupReminderDays <= 90 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInventory(data) {
+      return data.keys().hasAll([
+          'id', 'orderNo', 'name', 'category', 'unit', 'isReusable',
+          'availableStock', 'inUseStock', 'sterilizingStock', 'minStock',
+          'unitCost', 'usefulLifeYears', 'maxCycles', 'cyclesUsed', 'purchaseYear',
+          'conditionGrade', 'lastAutoclaveLot', 'sterileExpiryDays', 'lastInspectedAt',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderNo', 'name', 'subOptions', 'category', 'unit', 'isReusable',
+          'availableStock', 'inUseStock', 'sterilizingStock', 'minStock',
+          'unitCost', 'usefulLifeYears', 'maxCycles', 'cyclesUsed', 'purchaseYear',
+          'conditionGrade', 'lastAutoclaveLot', 'sterileExpiryDays', 'lastInspectedAt',
+          'inspectionNote', 'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.orderNo is number && data.orderNo >= 1 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        (!('subOptions' in data) || (data.subOptions is list && data.subOptions.size() <= 10 && (data.subOptions.size() == 0 || data.subOptions[0] is string))) &&
+        data.category in ['set', 'instrument', 'consumable', 'linen'] &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        data.isReusable is bool &&
+        data.availableStock is number && data.availableStock >= 0 &&
+        data.inUseStock is number && data.inUseStock >= 0 &&
+        data.sterilizingStock is number && data.sterilizingStock >= 0 &&
+        data.minStock is number && data.minStock >= 0 &&
+        data.unitCost is number && data.unitCost >= 0 &&
+        data.usefulLifeYears is number && data.usefulLifeYears >= 1 &&
+        data.maxCycles is number && data.maxCycles >= 1 &&
+        data.cyclesUsed is number && data.cyclesUsed >= 0 &&
+        data.purchaseYear is number && data.purchaseYear >= 2000 &&
+        data.conditionGrade in ['A', 'B', 'C', 'D'] &&
+        data.lastAutoclaveLot is string && data.lastAutoclaveLot.size() >= 1 && data.lastAutoclaveLot.size() <= 80 &&
+        data.sterileExpiryDays is number && data.sterileExpiryDays >= 1 &&
+        data.lastInspectedAt is string && data.lastInspectedAt.size() <= 40 &&
+        (!('inspectionNote' in data) || (data.inspectionNote is string && data.inspectionNote.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUnit(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'code', 'type', 'contactPerson', 'phone',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'code', 'type', 'contactPerson', 'phone',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+        data.type in ['รพ.สต.', 'แผนกภายใน รพ.ดอนพุด'] &&
+        data.contactPerson is string && data.contactPerson.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSlip(data) {
+      return data.keys().hasAll([
+          'id', 'slipNo', 'date', 'unitId', 'unitName', 'type', 'items',
+          'senderName', 'receiverName', 'lotCode', 'slipCreatedAt',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slipNo', 'date', 'unitId', 'unitName', 'type', 'items',
+          'senderName', 'receiverName', 'lotCode', 'slipCreatedAt',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.slipNo is string && data.slipNo.size() >= 1 && data.slipNo.size() <= 64 &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        isValidId(data.unitId) &&
+        data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 160 &&
+        data.type in ['exchange', 'borrow', 'sterilize_return'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 65 && data.items[0] is map &&
+        data.senderName is string && data.senderName.size() <= 160 &&
+        data.receiverName is string && data.receiverName.size() <= 160 &&
+        data.lotCode is string && data.lotCode.size() <= 64 &&
+        data.slipCreatedAt is string && data.slipCreatedAt.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLoan(data) {
+      return data.keys().hasAll([
+          'id', 'slipNo', 'unitId', 'unitName', 'itemId', 'itemName',
+          'quantity', 'borrowedAt', 'dueAt', 'status', 'borrowerName', 'cssdStaffName',
+          'chemicalIndicator', 'biologicalIndicator',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slipNo', 'unitId', 'unitName', 'itemId', 'itemName',
+          'selectedOption', 'quantity', 'borrowedAt', 'dueAt', 'returnedAt',
+          'status', 'borrowerName', 'cssdStaffName', 'autoclaveMachine', 'autoclaveLot',
+          'chemicalIndicator', 'biologicalIndicator', 'sterileExpiryDate', 'notes',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.slipNo is string && data.slipNo.size() >= 1 && data.slipNo.size() <= 64 &&
+        isValidId(data.unitId) &&
+        data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 160 &&
+        isValidId(data.itemId) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 200 &&
+        (!('selectedOption' in data) || (data.selectedOption is string && data.selectedOption.size() <= 100)) &&
+        data.quantity is number && data.quantity >= 1 &&
+        data.borrowedAt is string && data.borrowedAt.size() <= 64 &&
+        data.dueAt is string && data.dueAt.size() <= 64 &&
+        (!('returnedAt' in data) || (data.returnedAt is string && data.returnedAt.size() <= 64)) &&
+        data.status in ['in_use', 'returned_dirty', 'sterilizing', 'completed'] &&
+        data.borrowerName is string && data.borrowerName.size() <= 160 &&
+        data.cssdStaffName is string && data.cssdStaffName.size() <= 160 &&
+        (!('autoclaveMachine' in data) || (data.autoclaveMachine is string && data.autoclaveMachine.size() <= 120)) &&
+        (!('autoclaveLot' in data) || (data.autoclaveLot is string && data.autoclaveLot.size() <= 80)) &&
+        data.chemicalIndicator in ['pending', 'passed', 'failed'] &&
+        data.biologicalIndicator in ['pending', 'passed', 'failed'] &&
+        (!('sterileExpiryDate' in data) || (data.sterileExpiryDate is string && data.sterileExpiryDate.size() <= 40)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTraceability(data) {
+      return data.keys().hasAll([
+          'id', 'timestamp', 'lotCode', 'eventType', 'unitName', 'itemName',
+          'quantity', 'actorName', 'indicatorSummary', 'detail',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'lotCode', 'eventType', 'unitName', 'itemName',
+          'quantity', 'actorName', 'indicatorSummary', 'detail',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.timestamp is string && data.timestamp.size() <= 64 &&
+        data.lotCode is string && data.lotCode.size() <= 80 &&
+        data.eventType in ['exchange', 'autoclave_start', 'autoclave_pass', 'stock_adjust', 'depreciation_inspect'] &&
+        data.unitName is string && data.unitName.size() <= 160 &&
+        data.itemName is string && data.itemName.size() <= 300 &&
+        data.quantity is number && data.quantity >= 0 &&
+        data.actorName is string && data.actorName.size() <= 160 &&
+        data.indicatorSummary is string && data.indicatorSummary.size() <= 200 &&
+        data.detail is string && data.detail.size() <= 600 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'id', 'timestamp', 'module', 'actionLabel', 'staffName', 'staffRole',
+          'targetUnit', 'itemName', 'quantityDelta', 'referenceCode', 'detail',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'module', 'actionLabel', 'staffName', 'staffRole',
+          'targetUnit', 'itemName', 'quantityDelta', 'referenceCode', 'detail',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.timestamp is string && data.timestamp.size() <= 64 &&
+        data.module in ['borrow_return', 'stock_adjust', 'exchange', 'depreciation', 'system_admin'] &&
+        data.actionLabel is string && data.actionLabel.size() <= 200 &&
+        data.staffName is string && data.staffName.size() <= 160 &&
+        data.staffRole is string && data.staffRole.size() <= 160 &&
+        data.targetUnit is string && data.targetUnit.size() <= 160 &&
+        data.itemName is string && data.itemName.size() <= 300 &&
+        data.quantityDelta is string && data.quantityDelta.size() <= 160 &&
+        data.referenceCode is string && data.referenceCode.size() <= 120 &&
+        data.detail is string && data.detail.size() <= 600 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyMetric(data) {
+      return data.keys().hasAll([
+          'monthKey', 'monthLabel', 'exchangesCount', 'itemsProcessed',
+          'autoclaveCycles', 'depreciationLossValue',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'monthKey', 'monthLabel', 'exchangesCount', 'itemsProcessed',
+          'autoclaveCycles', 'depreciationLossValue',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.monthKey is string && data.monthKey.size() <= 20 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.monthLabel is string && data.monthLabel.size() <= 40 &&
+        data.exchangesCount is number && data.exchangesCount >= 0 &&
+        data.itemsProcessed is number && data.itemsProcessed >= 0 &&
+        data.autoclaveCycles is number && data.autoclaveCycles >= 0 &&
+        data.depreciationLossValue is number && data.depreciationLossValue >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDelegation(data) {
+      return data.keys().hasAll([
+          'id', 'staffName', 'position', 'roleType', 'scope', 'permissions',
+          'delegatedBy', 'effectiveFrom', 'effectiveTo', 'status',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'staffName', 'position', 'roleType', 'scope', 'permissions',
+          'delegatedBy', 'effectiveFrom', 'effectiveTo', 'status', 'note',
+          'ownerUid', 'authorizedEmails', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160 &&
+        data.position is string && data.position.size() <= 200 &&
+        data.roleType in ['primary_admin', 'deputy_admin', 'stock_supervisor', 'autoclave_lead', 'unit_coordinator'] &&
+        data.scope is string && data.scope.size() <= 500 &&
+        data.permissions is list && data.permissions.size() <= 12 &&
+        (data.permissions.size() == 0 || data.permissions[0] is string) &&
+        data.delegatedBy is string && data.delegatedBy.size() <= 160 &&
+        data.effectiveFrom is string && data.effectiveFrom.size() <= 20 &&
+        data.effectiveTo is string && data.effectiveTo.size() <= 20 &&
+        data.status in ['active', 'paused'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    // Connectivity check path
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Users collection (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin() || (isVerified() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'staff' || isBootstrapAdmin());
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().role == existing().role &&
+          incoming().facilityId == existing().facilityId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin membership documents
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(userId) && isAdmin() &&
+        isValidAdminMember(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() &&
+        isValidAdminMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // System Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(settingId) && isVerified() &&
+        isValidSettings(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if isValidId(settingId) && isVerified() &&
+        isValidSettings(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (isAdmin() || isAuthorizedRecord(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'facilityName', 'departmentName', 'networkName', 'provinceLabel',
+          'directorName', 'headNurseName', 'defaultLoanDays', 'lowStockCriticalPercent',
+          'sterileExpiryInstrumentDays', 'sterileExpiryLinenDays', 'sterileExpiryConsumableDays',
+          'autoclaveMachines', 'safetyBufferPercent', 'autoBackupReminderDays',
+          'updatedBy', 'authorizedEmails', 'updatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Inventory Catalog
+    match /inventory/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(itemId) && isVerified() &&
+        isValidInventory(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if isValidId(itemId) && isVerified() &&
+        isValidInventory(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isAuthorizedRecord(existing()) &&
+            (
+              // Action: Stock adjust / exchange stock mutation
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'availableStock', 'inUseStock', 'sterilizingStock', 'minStock',
+                'cyclesUsed', 'lastAutoclaveLot', 'updatedAt'
+              ]) ||
+              // Action: Depreciation inspection
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'conditionGrade', 'cyclesUsed', 'usefulLifeYears', 'unitCost',
+                'inspectionNote', 'lastInspectedAt', 'updatedAt'
+              ])
+            )
+          )
+        );
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Service Units
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(unitId) && isVerified() &&
+        isValidUnit(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if isValidId(unitId) && isVerified() &&
+        isValidUnit(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isAuthorizedRecord(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'code', 'type', 'contactPerson', 'phone', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(unitId) && isAdmin();
+    }
+
+    // Exchange Slips
+    match /slips/{slipId} {
+      allow get: if isValidId(slipId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(slipId) && isVerified() &&
+        isValidSlip(incoming()) &&
+        isValidCreateOwnership(incoming()) &&
+        existsAfter(/databases/$(database)/documents/units/$(incoming().unitId));
+      allow update: if isValidId(slipId) && isAdmin() &&
+        isValidSlip(incoming()) &&
+        isValidUpdateOwnership(incoming());
+      allow delete: if isValidId(slipId) && isAdmin();
+    }
+
+    // Real-time Borrow/Return & Autoclave Loans
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(loanId) && isVerified() &&
+        isValidLoan(incoming()) &&
+        isValidCreateOwnership(incoming()) &&
+        existsAfter(/databases/$(database)/documents/units/$(incoming().unitId)) &&
+        existsAfter(/databases/$(database)/documents/inventory/$(incoming().itemId));
+      allow update: if isValidId(loanId) && isVerified() &&
+        isValidLoan(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isAuthorizedRecord(existing()) &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'cssdStaffName', 'autoclaveMachine', 'autoclaveLot',
+              'chemicalIndicator', 'biologicalIndicator', 'returnedAt',
+              'sterileExpiryDate', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(loanId) && isAdmin();
+    }
+
+    // Immutable Lot Traceability Events
+    match /traceability/{eventId} {
+      allow get: if isValidId(eventId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(eventId) && isVerified() &&
+        isValidTraceability(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Immutable User Activity Logs
+    match /userActivityLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(logId) && isVerified() &&
+        isValidActivityLog(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Monthly KPI Metrics
+    match /monthlyHistory/{monthKey} {
+      allow get: if isValidId(monthKey) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(monthKey) && isVerified() &&
+        isValidMonthlyMetric(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if isValidId(monthKey) && isVerified() &&
+        isValidMonthlyMetric(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isAuthorizedRecord(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'exchangesCount', 'itemsProcessed', 'autoclaveCycles',
+              'depreciationLossValue', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(monthKey) && isAdmin();
+    }
+
+    // Admin Delegations
+    match /adminDelegations/{delegationId} {
+      allow get: if isValidId(delegationId) && (isAdmin() || isAuthorizedRecord(existing()));
+      allow list: if isAuthorizedRecord(existing());
+      allow create: if isValidId(delegationId) && isVerified() &&
+        isValidDelegation(incoming()) &&
+        isValidCreateOwnership(incoming());
+      allow update: if isValidId(delegationId) && isVerified() &&
+        isValidDelegation(incoming()) &&
+        isValidUpdateOwnership(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isAuthorizedRecord(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'staffName', 'position', 'roleType', 'scope', 'permissions',
+              'delegatedBy', 'effectiveFrom', 'effectiveTo', 'status', 'note', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(delegationId) && isAdmin();
+    }
+  }
+}
